@@ -1,0 +1,7 @@
+# Build output from Qt Creator and Visual Studio (created automatically)
+build/
+out/
+.vs/
+.qtcreator/
+CMakeLists.txt.user*
+*.exe
