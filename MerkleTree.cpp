@@ -53,3 +53,38 @@ QStringList MerkleTree::steps() const {
     return buildSteps;
 }
 
+// Compare this tree with another tree (same number of leaves)
+// and return the indexes of the leaves that are different.
+QList<int> MerkleTree::findChangedLeaves(const MerkleTree& other) const {
+    QList<int> changed;
+    compare(root, other.root, changed);
+    return changed;
+}
+
+// Recursive: if two hashes are equal, everything under them is equal -> stop.
+// If they are different, go down to the children until we reach the leaf.
+void MerkleTree::compare(Node* a, Node* b, QList<int>& changed) const {
+    if (a == nullptr || b == nullptr) return;
+    if (a->hash == b->hash) return;
+
+    if (a->left == nullptr) {           // a leaf -> this file was changed
+        changed.append(a->index);
+        return;
+    }
+    compare(a->left, b->left, changed);
+    compare(a->right, b->right, changed);
+}
+
+void MerkleTree::clear() {
+    deleteTree(root);
+    root = nullptr;
+    buildSteps.clear();
+}
+
+// Post-order delete: children first, then the node itself.
+void MerkleTree::deleteTree(Node* node) {
+    if (node == nullptr) return;
+    deleteTree(node->left);
+    deleteTree(node->right);
+    delete node;
+}

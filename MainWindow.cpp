@@ -132,6 +132,68 @@ void MainWindow::buildAndSave() {
     }
 }
 
+void MainWindow::verifySnapshot() {
+    QString jsonPath = QFileDialog::getOpenFileName(this, "Open Snapshot", "",
+                                                    "JSON files (*.json)");
+    if (jsonPath.isEmpty()) return;
+
+    // 1) load the old snapshot
+    QList<FileEntry> saved;
+    QString savedRoot;
+    if (!FileManager::loadSnapshot(jsonPath, saved, savedRoot)) {
+        log("ERROR: could not read " + jsonPath);
+        QMessageBox::critical(this, "Error", "Could not read the snapshot file.");
+        return;
+    }
+    log("Verifying snapshot: " + jsonPath);
+
+    // 2) old hashes (from JSON) and new hashes (from the files now)
+    QStringList oldHashes, newHashes;
+    for (const FileEntry& f : saved) {
+        oldHashes.append(f.hash);
+        QString h = FileManager::hashFile(f.path);
+        newHashes.append(h.isEmpty() ? "FILE MISSING" : h);
+    }
+
+    // 3) build two trees: the old one and the current one
+    MerkleTree oldTree, newTree;
+    oldTree.build(oldHashes);
+    newTree.build(newHashes);
+
+    if (oldTree.rootHash() != savedRoot) {
+        log("FAILED: the snapshot JSON file itself was edited!");
+        QMessageBox::critical(this, "Verify", "The snapshot file is corrupted or was edited.");
+        return;
+    }
+
+    // show the snapshot files with their CURRENT hashes
+    files = saved;
+    for (int i = 0; i < files.size(); i++) files[i].hash = newHashes[i];
+    refreshTable();
+    rootBox->setText(newTree.rootHash());
+    log("Saved root:   " + savedRoot);
+    log("Current root: " + newTree.rootHash());
+
+    // 4) compare the roots
+    if (newTree.rootHash() == savedRoot) {
+        for (int i = 0; i < files.size(); i++) colorRow(i, okColor);
+        log("SUCCESS: all files are unchanged.");
+        QMessageBox::information(this, "Verify", "All files are OK. Nothing was changed.");
+        return;
+    }
+
+    // 5) roots are different -> go down the tree to find which files changed
+    QList<int> changed = newTree.findChangedLeaves(oldTree);
+    QString names;
+    for (int i : changed) {
+        colorRow(i, badColor);
+        QString reason = (newHashes[i] == "FILE MISSING") ? "missing" : "modified";
+        log("FAILED: " + files[i].name + " was " + reason);
+        names += files[i].name + " (" + reason + ")\n";
+    }
+    QMessageBox::warning(this, "Verify", "Integrity check FAILED!\nChanged files:\n" + names);
+}
+
 // ---------------- Helpers ----------------
 void MainWindow::refreshTable() {
     table->setRowCount(files.size());
