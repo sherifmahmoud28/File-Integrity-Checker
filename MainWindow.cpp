@@ -93,6 +93,45 @@ void MainWindow::removeSelectedFile() {
     refreshTable();
 }
 
+void MainWindow::buildAndSave() {
+    if (files.isEmpty()) {
+        QMessageBox::warning(this, "Build", "Add at least one file first.");
+        return;
+    }
+
+    // 1) hash every file again (it may have changed since it was added)
+    QStringList hashes;
+    for (FileEntry& f : files) {
+        f.hash = FileManager::hashFile(f.path);
+        if (f.hash.isEmpty()) {
+            QMessageBox::critical(this, "Build", "Cannot read file:\n" + f.path);
+            return;
+        }
+        hashes.append(f.hash);
+    }
+    refreshTable();
+
+    // 2) build the Merkle Tree
+    tree.build(hashes);
+    rootBox->setText(tree.rootHash());
+    log("Merkle Tree built from " + QString::number(files.size()) + " files:");
+    for (const QString& step : tree.steps()) log("    " + step);
+    log("Merkle Root = " + tree.rootHash());
+
+    // 3) save the snapshot to a JSON file
+    QString jsonPath = QFileDialog::getSaveFileName(this, "Save Snapshot", "snapshot.json",
+                                                    "JSON files (*.json)");
+    if (jsonPath.isEmpty()) { log("Save cancelled."); return; }
+
+    if (FileManager::saveSnapshot(jsonPath, files, tree.rootHash())) {
+        log("SUCCESS: snapshot saved to " + jsonPath);
+        QMessageBox::information(this, "Saved", "Snapshot saved successfully.");
+    } else {
+        log("ERROR: could not save " + jsonPath);
+        QMessageBox::critical(this, "Error", "Could not save the snapshot file.");
+    }
+}
+
 // ---------------- Helpers ----------------
 void MainWindow::refreshTable() {
     table->setRowCount(files.size());
